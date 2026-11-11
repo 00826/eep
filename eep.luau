@@ -572,7 +572,6 @@ local eep = {
 		badmodulescript = "modulescript in moduleset is not a modulescript";
 	}::{[string]: string};
 
-	receiptflag = "eep_receipt";
 	receiptstring = "";
 }
 
@@ -619,6 +618,18 @@ function eep.main(
 	assert(activitymap[defaultactivityindex], eep.assertions.nodefaultactivity)
 
 	if isserver then
+		--- receipt remote
+		local receiptremote = Instance.new("RemoteEvent")
+		receiptremote.Name = "ReceiptRemote"
+		receiptremote.Parent = script
+
+		receiptremote.OnServerEvent:Connect(function(player: Player)
+			--- print(player, "requesting receipt")
+			if eep.receiptstring ~= "" then
+				receiptremote:FireClient(player, eep.receiptstring)
+			end
+		end)
+		
 		--- populate browser regions with tables
 		for i, _ in ipairs(eep.browser.continentcodes) do
 			eep.browser.runtime[i] = table.create(200)::{buffer}
@@ -748,18 +759,35 @@ function eep.main(
 			pcall(loadingscreenprog, "waiting for server...", 0)
 		end
 
-		--- wait for receipt to be set
-		local r = script:GetAttribute(eep.receiptflag)
-		if type(r) ~= "string" then
-			repeat
-				task.wait()
-				r = script:GetAttribute(eep.receiptflag)
-			until type(r) == "string"
-		end
-		assert(type(r) == "string", eep.assertions.badreceipt)
-		eep.receiptstring = r
+		local receiptremote = script:WaitForChild("ReceiptRemote")
+		assert(receiptremote and receiptremote:IsA("RemoteEvent"))
 
-		local receipt = eep.receiptread(r)
+		--- connect receipt
+		receiptremote.OnClientEvent:Once(function(r: string)
+			--- print("got receipt", r)
+			eep.receiptstring = r
+		end)
+		local requestreceiptframerule; requestreceiptframerule = framerule(1, -1, function()
+			local receiptstring = eep.receiptstring
+			if receiptstring ~= "" then
+				--- print("stop receipt request")
+				if requestreceiptframerule then
+					requestreceiptframerule:Disconnect()
+					requestreceiptframerule = nil
+				end
+			else
+				receiptremote:FireServer()
+			end
+		end)
+
+		--- wait for receipt to be set
+		repeat
+			task.wait()
+		until eep.receiptstring ~= ""
+		assert(type(eep.receiptstring) == "string", eep.assertions.badreceipt)
+		assert(eep.receiptstring ~= "", eep.assertions.badreceipt)
+
+		local receipt = eep.receiptread(eep.receiptstring)
 		
 		--- write activityindex, sharedinstance key, sharedinstance peer index
 		local activityindex = receipt.activityindex
@@ -813,12 +841,9 @@ function eep.main(
 		end
 	end
 
-	--- script attribute receipt after all modules loaded
+	--- server write receipt after all modules loaded
 	if isserver then
 		local r = eep.createreceipt()
-		--- assert(string.len(r) <= 50, "string exceeds 50-character workspace.NextGenerationReplication attribute limit")
-		
-		script:SetAttribute(eep.receiptflag, r)
 		eep.receiptstring = r
 	end
 
@@ -1574,11 +1599,11 @@ function eep.privateserverpublish(key: string, value: any)
 
 			t.key = key
 			if type(t.privateserverid) ~= "string" then
-				print("reset privateserverid")
+				--- print("reset privateserverid")
 				t.privateserverid = ""
 			end
 			if type(t.accesscode) ~= "string" then
-				print("reset accesscode")
+				--- print("reset accesscode")
 				t.accesscode = ""
 			end
 
@@ -1592,11 +1617,11 @@ function eep.privateserverpublish(key: string, value: any)
 				end
 			end
 
-			print(string.format(
-				"%s (keyupdate) pserverhashmap[%s] =",
-				scriptname(),
-				key
-			), t)
+			--- print(string.format(
+			--- 	"%s (keyupdate) pserverhashmap[%s] =",
+			--- 	scriptname(),
+			--- 	key
+			--- ), t)
 
 			eep.privateservers.keycache[key] = t
 
@@ -1632,11 +1657,11 @@ function eep.privateserverpublish(key: string, value: any)
 						t.accesscode = keyupdateasyncresult.accesscode
 						t.privateserverid = keyupdateasyncresult.privateserverid
 
-						print(string.format(
-							"%s (privateserveridupdate) pserverhashmap[%s] =",
-							scriptname(),
-							privateserverid::string
-						), t)
+						--- print(string.format(
+						--- 	"%s (privateserveridupdate) pserverhashmap[%s] =",
+						--- 	scriptname(),
+						--- 	privateserverid::string
+						--- ), t)
 
 						eep.privateservers.privateserveridcache[key] = t
 
@@ -1920,7 +1945,8 @@ function eep.leaderboardpull()
 			end
 		end
 
-		eep.leaderboardpulled(getasyncresult)
+		task.defer(eep.leaderboardpulled, getasyncresult)
+		--- eep.leaderboardpulled(getasyncresult)
 	else
 		warn(scriptname(), "eep.leaderboardpull() getasync failure", getasyncresult)
 	end
