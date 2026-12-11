@@ -1,0 +1,16 @@
+{
+	"name": "game",
+	"servePlaceIds": [ 0 ],
+
+	"tree": {
+		"$className": "DataModel",
+		"ReplicatedStorage": {
+			"$className": "ReplicatedStorage",
+			"shared": {
+				"$className": "Folder",
+
+				"eep": { "$path": "eep" }
+			}
+		}
+	}
+}

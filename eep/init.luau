@@ -56,6 +56,8 @@ end
 --- [*view eep on github*](https://github.com/00826/eep) \
 --- timestamps are in `DateTime.now().UnixTimestampMillis`
 local eep = {
+	activities = require(script.activities);
+
 	activity = {
 		index = -1;
 		value = {  } :: {
